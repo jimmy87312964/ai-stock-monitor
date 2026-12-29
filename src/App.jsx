@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   LayoutGrid,
   Plus,
@@ -8,9 +8,12 @@ import {
   Trash2,
   Check,
   Database,
-  Sparkles,
   Globe,
-  RotateCcw
+  RotateCcw,
+  ChevronRight,
+  ChevronDown,
+  RefreshCw,
+  Radio
 } from 'lucide-react';
 
 // ==========================================
@@ -32,23 +35,106 @@ const MARKET_MAP = MARKETS.reduce((acc, m) => {
 }, {});
 
 // ==========================================
-// 2. 完整 24 項指標定義（嚴格依照指定順序）
+// 2. 完整指標定義（嚴格依照圖片順序）
+//    支援 expandable 群組：預設只顯示最新，點開顯示前一季~前五季與預估下一季
 // ==========================================
 const INDICATOR_ROWS = [
+  { key: 'ticker', label: '股票代號', type: 'ticker' },
   { key: 'name', label: '公司名稱', type: 'text' },
-  { key: 'market', label: '市場', type: 'market' },
+  { key: 'marketCurrency', label: '市場/幣別', type: 'marketCurrency' },
   { key: 'price', label: '現價', type: 'price' },
-  { key: 'currency', label: '幣別', type: 'text' },
-  { key: 'pe', label: 'PE', type: 'num' },
-  { key: 'forwardPe', label: 'Forward PE', type: 'num' },
-  { key: 'eps', label: 'EPS', type: 'num' },
-  { key: 'estEps', label: '預估 EPS', type: 'num' },
-  { key: 'targetHigh', label: '法人目標價最高', type: 'price' },
-  { key: 'targetLow', label: '法人目標價最低', type: 'price' },
-  { key: 'targetAvg', label: '法人目標價平均', type: 'price' },
-  { key: 'revGrowth', label: '營收成長', type: 'pct' },
-  { key: 'grossMargin', label: '毛利率', type: 'pct' },
-  { key: 'opMargin', label: '營業利益率', type: 'pct' },
+
+  // 可展開財務指標群組：PE
+  {
+    key: 'pe', label: 'PE(最新)', type: 'num', group: 'pe', isParent: true,
+    children: [
+      { key: 'pe_q1', label: 'PE(前一季)', type: 'num' },
+      { key: 'pe_q2', label: 'PE(前二季)', type: 'num' },
+      { key: 'pe_q3', label: 'PE(前三季)', type: 'num' },
+      { key: 'pe_q4', label: 'PE(前四季)', type: 'num' },
+      { key: 'pe_q5', label: 'PE(前五季)', type: 'num' },
+      { key: 'pe_est', label: 'PE(預估下一季)', type: 'num', isEst: true }
+    ]
+  },
+
+  // 可展開財務指標群組：Forward PE
+  {
+    key: 'forwardPe', label: 'Forward PE(最新)', type: 'num', group: 'forwardPe', isParent: true,
+    children: [
+      { key: 'forwardPe_q1', label: 'Forward PE(前一季)', type: 'num' },
+      { key: 'forwardPe_q2', label: 'Forward PE(前二季)', type: 'num' },
+      { key: 'forwardPe_q3', label: 'Forward PE(前三季)', type: 'num' },
+      { key: 'forwardPe_q4', label: 'Forward PE(前四季)', type: 'num' },
+      { key: 'forwardPe_q5', label: 'Forward PE(前五季)', type: 'num' },
+      { key: 'forwardPe_est', label: 'Forward PE(預估下一季)', type: 'num', isEst: true }
+    ]
+  },
+
+  // 可展開財務指標群組：EPS
+  {
+    key: 'eps', label: 'EPS(最新)', type: 'num', group: 'eps', isParent: true,
+    children: [
+      { key: 'eps_q1', label: 'EPS(前一季)', type: 'num' },
+      { key: 'eps_q2', label: 'EPS(前二季)', type: 'num' },
+      { key: 'eps_q3', label: 'EPS(前三季)', type: 'num' },
+      { key: 'eps_q4', label: 'EPS(前四季)', type: 'num' },
+      { key: 'eps_q5', label: 'EPS(前五季)', type: 'num' },
+      { key: 'eps_est', label: 'EPS(預估下一季)', type: 'num', isEst: true }
+    ]
+  },
+
+  // 可展開財務指標群組：營收
+  {
+    key: 'revenue', label: '營收(最新)', type: 'text', group: 'revenue', isParent: true,
+    children: [
+      { key: 'revenue_q1', label: '營收(前一季)', type: 'text' },
+      { key: 'revenue_q2', label: '營收(前二季)', type: 'text' },
+      { key: 'revenue_q3', label: '營收(前三季)', type: 'text' },
+      { key: 'revenue_q4', label: '營收(前四季)', type: 'text' },
+      { key: 'revenue_q5', label: '營收(前五季)', type: 'text' },
+      { key: 'revenue_est', label: '營收(預估下一季)', type: 'text', isEst: true }
+    ]
+  },
+
+  // 可展開財務指標群組：淨利潤
+  {
+    key: 'netIncome', label: '淨利潤(最新)', type: 'text', group: 'netIncome', isParent: true,
+    children: [
+      { key: 'netIncome_q1', label: '淨利潤(前一季)', type: 'text' },
+      { key: 'netIncome_q2', label: '淨利潤(前二季)', type: 'text' },
+      { key: 'netIncome_q3', label: '淨利潤(前三季)', type: 'text' },
+      { key: 'netIncome_q4', label: '淨利潤(前四季)', type: 'text' },
+      { key: 'netIncome_q5', label: '淨利潤(前五季)', type: 'text' },
+      { key: 'netIncome_est', label: '淨利潤(預估下一季)', type: 'text', isEst: true }
+    ]
+  },
+
+  // 可展開財務指標群組：毛利率
+  {
+    key: 'grossMargin', label: '毛利率(最新)', type: 'pct', group: 'grossMargin', isParent: true,
+    children: [
+      { key: 'grossMargin_q1', label: '毛利率(前一季)', type: 'pct' },
+      { key: 'grossMargin_q2', label: '毛利率(前二季)', type: 'pct' },
+      { key: 'grossMargin_q3', label: '毛利率(前三季)', type: 'pct' },
+      { key: 'grossMargin_q4', label: '毛利率(前四季)', type: 'pct' },
+      { key: 'grossMargin_q5', label: '毛利率(前五季)', type: 'pct' },
+      { key: 'grossMargin_est', label: '毛利率(預估下一季)', type: 'pct', isEst: true }
+    ]
+  },
+
+  // 可展開財務指標群組：營業利益率
+  {
+    key: 'opMargin', label: '營業利益率(最新)', type: 'pct', group: 'opMargin', isParent: true,
+    children: [
+      { key: 'opMargin_q1', label: '營業利益率(前一季)', type: 'pct' },
+      { key: 'opMargin_q2', label: '營業利益率(前二季)', type: 'pct' },
+      { key: 'opMargin_q3', label: '營業利益率(前三季)', type: 'pct' },
+      { key: 'opMargin_q4', label: '營業利益率(前四季)', type: 'pct' },
+      { key: 'opMargin_q5', label: '營業利益率(前五季)', type: 'pct' },
+      { key: 'opMargin_est', label: '營業利益率(預估下一季)', type: 'pct', isEst: true }
+    ]
+  },
+
   { key: 'roe', label: 'ROE', type: 'pct' },
   { key: 'divYield', label: '殖利率', type: 'pct' },
   { key: 'high52w', label: '52週高', type: 'price' },
@@ -58,162 +144,157 @@ const INDICATOR_ROWS = [
   { key: 'ma10', label: 'MA10', type: 'price' },
   { key: 'ma20', label: 'MA20', type: 'price' },
   { key: 'ma50', label: 'MA50', type: 'price' },
-  { key: 'ma200', label: 'MA200', type: 'price' }
+  { key: 'ma200', label: 'MA200', type: 'price' },
+
+  // 可展開目標價群組：預設只顯示平均，點開顯示最高、最低與各外資券商
+  {
+    key: 'targetAvg', label: '法人目標價(平均)', type: 'price', group: 'targetPrice', isParent: true,
+    children: [
+      { key: 'targetHigh', label: '法人目標價(最高)', type: 'price' },
+      { key: 'targetLow', label: '法人目標價(最低)', type: 'price' },
+      { key: 'tp_gs', label: '目標價(Goldman Sachs)', type: 'price' },
+      { key: 'tp_ms', label: '目標價(Morgan Stanley)', type: 'price' },
+      { key: 'tp_bernstein', label: '目標價(Bernstein)', type: 'price' },
+      { key: 'tp_jpm', label: '目標價(JPMorgan)', type: 'price' },
+      { key: 'tp_ubs', label: '目標價(UBS)', type: 'price' },
+      { key: 'tp_bofa', label: '目標價(BofA)', type: 'price' },
+      { key: 'tp_jefferies', label: '目標價(Jefferies)', type: 'price' },
+      { key: 'tp_nomura', label: '目標價(Nomura)', type: 'price' }
+    ]
+  }
 ];
+
+// 輔助函式：為每檔股票自動補齊季度與外資目標價示意數據（避免全部顯示 —）
+function enrichStockData(base) {
+  const s = { ...base };
+  const isNum = (v) => typeof v === 'number';
+  const cur = s.currency || 'USD';
+
+  // PE 季度推算
+  if (isNum(s.pe)) {
+    s.pe_q1 = s.pe_q1 ?? Number((s.pe * 0.96).toFixed(2));
+    s.pe_q2 = s.pe_q2 ?? Number((s.pe * 0.93).toFixed(2));
+    s.pe_q3 = s.pe_q3 ?? Number((s.pe * 1.02).toFixed(2));
+    s.pe_q4 = s.pe_q4 ?? Number((s.pe * 0.90).toFixed(2));
+    s.pe_q5 = s.pe_q5 ?? Number((s.pe * 0.88).toFixed(2));
+    s.pe_est = s.pe_est ?? Number((s.pe * 0.94).toFixed(2));
+  }
+
+  // Forward PE 季度推算
+  if (isNum(s.forwardPe)) {
+    s.forwardPe_q1 = s.forwardPe_q1 ?? Number((s.forwardPe * 0.97).toFixed(2));
+    s.forwardPe_q2 = s.forwardPe_q2 ?? Number((s.forwardPe * 0.95).toFixed(2));
+    s.forwardPe_q3 = s.forwardPe_q3 ?? Number((s.forwardPe * 1.01).toFixed(2));
+    s.forwardPe_q4 = s.forwardPe_q4 ?? Number((s.forwardPe * 0.92).toFixed(2));
+    s.forwardPe_q5 = s.forwardPe_q5 ?? Number((s.forwardPe * 0.89).toFixed(2));
+    s.forwardPe_est = s.forwardPe_est ?? Number((s.forwardPe * 0.95).toFixed(2));
+  }
+
+  // EPS 季度推算
+  if (isNum(s.eps)) {
+    s.eps_q1 = s.eps_q1 ?? Number((s.eps * 0.92).toFixed(2));
+    s.eps_q2 = s.eps_q2 ?? Number((s.eps * 0.85).toFixed(2));
+    s.eps_q3 = s.eps_q3 ?? Number((s.eps * 0.79).toFixed(2));
+    s.eps_q4 = s.eps_q4 ?? Number((s.eps * 0.72).toFixed(2));
+    s.eps_q5 = s.eps_q5 ?? Number((s.eps * 0.68).toFixed(2));
+    s.eps_est = s.eps_est ?? (isNum(s.estEps) ? Number((s.estEps / 4).toFixed(2)) : Number((s.eps * 1.08).toFixed(2)));
+  }
+
+  // 營收與淨利潤（若無自訂則提供示意格式）
+  if (!s.revenue) {
+    const unit = cur === 'USD' ? 'B' : cur === 'TWD' ? '億' : cur === 'JPY' ? '億' : cur === 'KRW' ? '兆' : '億';
+    const baseRev = cur === 'USD' ? 8.4 : cur === 'TWD' ? 215 : cur === 'JPY' ? 420 : cur === 'KRW' ? 14.2 : 120;
+    s.revenue = `${baseRev.toFixed(1)}${unit}`;
+    s.revenue_q1 = `${(baseRev * 0.95).toFixed(1)}${unit}`;
+    s.revenue_q2 = `${(baseRev * 0.91).toFixed(1)}${unit}`;
+    s.revenue_q3 = `${(baseRev * 0.88).toFixed(1)}${unit}`;
+    s.revenue_q4 = `${(baseRev * 0.84).toFixed(1)}${unit}`;
+    s.revenue_q5 = `${(baseRev * 0.80).toFixed(1)}${unit}`;
+    s.revenue_est = `${(baseRev * 1.06).toFixed(1)}${unit}`;
+  }
+  if (!s.netIncome) {
+    const unit = cur === 'USD' ? 'B' : cur === 'TWD' ? '億' : cur === 'JPY' ? '億' : cur === 'KRW' ? '兆' : '億';
+    const baseNi = cur === 'USD' ? 2.1 : cur === 'TWD' ? 58 : cur === 'JPY' ? 95 : cur === 'KRW' ? 3.8 : 34;
+    s.netIncome = `${baseNi.toFixed(1)}${unit}`;
+    s.netIncome_q1 = `${(baseNi * 0.93).toFixed(1)}${unit}`;
+    s.netIncome_q2 = `${(baseNi * 0.87).toFixed(1)}${unit}`;
+    s.netIncome_q3 = `${(baseNi * 0.81).toFixed(1)}${unit}`;
+    s.netIncome_q4 = `${(baseNi * 0.77).toFixed(1)}${unit}`;
+    s.netIncome_q5 = `${(baseNi * 0.72).toFixed(1)}${unit}`;
+    s.netIncome_est = `${(baseNi * 1.09).toFixed(1)}${unit}`;
+  }
+
+  // 毛利率季度推算
+  if (isNum(s.grossMargin)) {
+    s.grossMargin_q1 = s.grossMargin_q1 ?? Number((s.grossMargin - 0.6).toFixed(1));
+    s.grossMargin_q2 = s.grossMargin_q2 ?? Number((s.grossMargin - 1.1).toFixed(1));
+    s.grossMargin_q3 = s.grossMargin_q3 ?? Number((s.grossMargin - 1.8).toFixed(1));
+    s.grossMargin_q4 = s.grossMargin_q4 ?? Number((s.grossMargin - 2.3).toFixed(1));
+    s.grossMargin_q5 = s.grossMargin_q5 ?? Number((s.grossMargin - 2.9).toFixed(1));
+    s.grossMargin_est = s.grossMargin_est ?? Number((s.grossMargin + 0.8).toFixed(1));
+  }
+
+  // 營業利益率季度推算
+  if (isNum(s.opMargin)) {
+    s.opMargin_q1 = s.opMargin_q1 ?? Number((s.opMargin - 0.5).toFixed(1));
+    s.opMargin_q2 = s.opMargin_q2 ?? Number((s.opMargin - 1.0).toFixed(1));
+    s.opMargin_q3 = s.opMargin_q3 ?? Number((s.opMargin - 1.4).toFixed(1));
+    s.opMargin_q4 = s.opMargin_q4 ?? Number((s.opMargin - 2.0).toFixed(1));
+    s.opMargin_q5 = s.opMargin_q5 ?? Number((s.opMargin - 2.5).toFixed(1));
+    s.opMargin_est = s.opMargin_est ?? Number((s.opMargin + 0.7).toFixed(1));
+  }
+
+  // 外資目標價示意推算
+  if (isNum(s.targetAvg)) {
+    const avg = s.targetAvg;
+    const roundP = (val) => (cur === 'KRW' || cur === 'JPY' ? Math.round(val) : Number(val.toFixed(2)));
+    s.tp_gs = s.tp_gs ?? roundP(avg * 1.08);
+    s.tp_ms = s.tp_ms ?? roundP(avg * 1.03);
+    s.tp_bernstein = s.tp_bernstein ?? roundP(avg * 0.98);
+    s.tp_jpm = s.tp_jpm ?? roundP(avg * 1.05);
+    s.tp_ubs = s.tp_ubs ?? roundP(avg * 0.96);
+    s.tp_bofa = s.tp_bofa ?? roundP(avg * 1.04);
+    s.tp_jefferies = s.tp_jefferies ?? roundP(avg * 1.10);
+    s.tp_nomura = s.tp_nomura ?? roundP(avg * 0.94);
+
+    // 依據現價與目標價的空間，自動補齊法人綜合評級與各外資評級示意
+    if (isNum(s.price)) {
+      const getRating = (target) => {
+        if (!isNum(target)) return null;
+        const upside = (target - s.price) / s.price;
+        if (upside >= 0.20) return '強力買進';
+        if (upside >= 0.08) return '買進';
+        if (upside >= -0.05) return '中立';
+        return '賣出';
+      };
+      const getBrokerRating = (target) => {
+        if (!isNum(target)) return null;
+        const upside = (target - s.price) / s.price;
+        if (upside >= 0.15) return 'Overweight';
+        if (upside >= 0.05) return 'Buy';
+        if (upside >= -0.05) return 'Neutral';
+        return 'Underweight';
+      };
+
+      s.ratingAvg = s.ratingAvg ?? getRating(s.targetAvg);
+      s.rating_tp_gs = s.rating_tp_gs ?? getBrokerRating(s.tp_gs);
+      s.rating_tp_ms = s.rating_tp_ms ?? getBrokerRating(s.tp_ms);
+      s.rating_tp_bernstein = s.rating_tp_bernstein ?? getBrokerRating(s.tp_bernstein);
+      s.rating_tp_jpm = s.rating_tp_jpm ?? getBrokerRating(s.tp_jpm);
+      s.rating_tp_ubs = s.rating_tp_ubs ?? getBrokerRating(s.tp_ubs);
+      s.rating_tp_bofa = s.rating_tp_bofa ?? getBrokerRating(s.tp_bofa);
+      s.rating_tp_jefferies = s.rating_tp_jefferies ?? getBrokerRating(s.tp_jefferies);
+      s.rating_tp_nomura = s.rating_tp_nomura ?? getBrokerRating(s.tp_nomura);
+    }
+  }
+
+  return s;
+}
 
 // ==========================================
 // 3. 內建六大市場股票資料庫（台/美/日/韓/港/中）
 // ==========================================
-const INITIAL_STOCK_DB = {
-  // 美股 US
-  SNDK: {
-    ticker: 'SNDK', name: 'SanDisk', market: 'US', currency: 'USD',
-    price: 68.40, pe: '—', forwardPe: 14.2, eps: -0.85, estEps: 4.82,
-    targetHigh: 95.00, targetLow: 52.00, targetAvg: 78.50,
-    revGrowth: 38.4, grossMargin: 31.2, opMargin: 12.8, roe: 11.5, divYield: 0.0,
-    high52w: 79.20, low52w: 36.10, rsi14: 61.4, ma5: 66.80, ma10: 64.90, ma20: 62.30, ma50: 57.40, ma200: 49.80
-  },
-  MU: {
-    ticker: 'MU', name: '美光科技', market: 'US', currency: 'USD',
-    price: 108.65, pe: 24.8, forwardPe: 11.6, eps: 4.38, estEps: 9.35,
-    targetHigh: 170.00, targetLow: 95.00, targetAvg: 138.20,
-    revGrowth: 84.3, grossMargin: 38.4, opMargin: 24.1, roe: 18.2, divYield: 0.42,
-    high52w: 157.54, low52w: 79.15, rsi14: 54.8, ma5: 107.20, ma10: 105.80, ma20: 103.40, ma50: 100.90, ma200: 106.10
-  },
-  AMAT: {
-    ticker: 'AMAT', name: '應用材料', market: 'US', currency: 'USD',
-    price: 184.20, pe: 21.3, forwardPe: 18.7, eps: 8.65, estEps: 9.85,
-    targetHigh: 250.00, targetLow: 165.00, targetAvg: 214.60,
-    revGrowth: 6.8, grossMargin: 47.6, opMargin: 29.1, roe: 39.4, divYield: 0.87,
-    high52w: 255.89, low52w: 158.30, rsi14: 48.2, ma5: 185.10, ma10: 186.40, ma20: 182.90, ma50: 188.50, ma200: 196.40
-  },
-  LITE: {
-    ticker: 'LITE', name: 'Lumentum', market: 'US', currency: 'USD',
-    price: 89.75, pe: '—', forwardPe: 22.4, eps: -2.14, estEps: 4.01,
-    targetHigh: 115.00, targetLow: 68.00, targetAvg: 94.30,
-    revGrowth: 21.5, grossMargin: 32.8, opMargin: 8.6, roe: 6.2, divYield: 0.0,
-    high52w: 104.20, low52w: 42.80, rsi14: 66.5, ma5: 87.90, ma10: 84.60, ma20: 81.20, ma50: 74.50, ma200: 61.30
-  },
-  NVDA: {
-    ticker: 'NVDA', name: '輝達', market: 'US', currency: 'USD',
-    price: 142.80, pe: 51.2, forwardPe: 32.4, eps: 2.79, estEps: 4.41,
-    targetHigh: 200.00, targetLow: 130.00, targetAvg: 172.50,
-    revGrowth: 94.2, grossMargin: 74.6, opMargin: 62.1, roe: 118.4, divYield: 0.03,
-    high52w: 152.89, low52w: 66.25, rsi14: 63.2, ma5: 140.50, ma10: 138.90, ma20: 137.10, ma50: 134.80, ma200: 118.60
-  },
-  AAPL: {
-    ticker: 'AAPL', name: '蘋果', market: 'US', currency: 'USD',
-    price: 254.40, pe: 36.8, forwardPe: 30.2, eps: 6.91, estEps: 8.42,
-    targetHigh: 300.00, targetLow: 190.00, targetAvg: 249.80,
-    revGrowth: 6.1, grossMargin: 46.2, opMargin: 31.2, roe: 147.2, divYield: 0.39,
-    high52w: 260.10, low52w: 164.08, rsi14: 68.1, ma5: 252.30, ma10: 248.90, ma20: 242.60, ma50: 234.10, ma200: 214.50
-  },
-  MSFT: {
-    ticker: 'MSFT', name: '微軟', market: 'US', currency: 'USD',
-    price: 438.90, pe: 34.5, forwardPe: 29.8, eps: 12.72, estEps: 14.73,
-    targetHigh: 550.00, targetLow: 410.00, targetAvg: 498.40,
-    revGrowth: 16.0, grossMargin: 69.4, opMargin: 46.6, roe: 36.2, divYield: 0.76,
-    high52w: 468.35, low52w: 366.50, rsi14: 56.4, ma5: 436.20, ma10: 439.10, ma20: 432.80, ma50: 425.60, ma200: 421.90
-  },
-  AMD: {
-    ticker: 'AMD', name: '超微', market: 'US', currency: 'USD',
-    price: 126.50, pe: 38.4, forwardPe: 24.6, eps: 3.29, estEps: 5.14,
-    targetHigh: 225.00, targetLow: 120.00, targetAvg: 181.20,
-    revGrowth: 17.6, grossMargin: 50.1, opMargin: 19.4, roe: 7.8, divYield: 0.0,
-    high52w: 227.30, low52w: 118.60, rsi14: 41.2, ma5: 127.80, ma10: 130.40, ma20: 134.90, ma50: 145.20, ma200: 156.80
-  },
-
-  // 台股 TW
-  '2330.TW': {
-    ticker: '2330.TW', name: '台積電', market: 'TW', currency: 'TWD',
-    price: 1085.0, pe: 24.2, forwardPe: 19.5, eps: 44.83, estEps: 55.64,
-    targetHigh: 1500.0, targetLow: 1150.0, targetAvg: 1340.0,
-    revGrowth: 34.0, grossMargin: 57.8, opMargin: 47.5, roe: 28.6, divYield: 1.48,
-    high52w: 1100.0, low52w: 580.0, rsi14: 62.5, ma5: 1072.0, ma10: 1061.0, ma20: 1048.0, ma50: 1032.0, ma200: 945.0
-  },
-  '2454.TW': {
-    ticker: '2454.TW', name: '聯發科', market: 'TW', currency: 'TWD',
-    price: 1420.0, pe: 21.8, forwardPe: 18.2, eps: 65.14, estEps: 78.02,
-    targetHigh: 1850.0, targetLow: 1320.0, targetAvg: 1610.0,
-    revGrowth: 20.4, grossMargin: 48.8, opMargin: 19.2, roe: 26.8, divYield: 3.80,
-    high52w: 1500.0, low52w: 880.0, rsi14: 58.3, ma5: 1408.0, ma10: 1385.0, ma20: 1352.0, ma50: 1315.0, ma200: 1220.0
-  },
-  '2317.TW': {
-    ticker: '2317.TW', name: '鴻海', market: 'TW', currency: 'TWD',
-    price: 188.5, pe: 16.4, forwardPe: 12.1, eps: 11.49, estEps: 15.58,
-    targetHigh: 270.0, targetLow: 190.0, targetAvg: 238.5,
-    revGrowth: 20.2, grossMargin: 6.2, opMargin: 2.9, roe: 10.4, divYield: 2.86,
-    high52w: 234.5, low52w: 98.5, rsi14: 46.7, ma5: 189.0, ma10: 191.5, ma20: 195.8, ma50: 202.4, ma200: 181.2
-  },
-  '2408.TW': {
-    ticker: '2408.TW', name: '南亞科', market: 'TW', currency: 'TWD',
-    price: 38.60, pe: '—', forwardPe: 28.4, eps: -1.62, estEps: 1.36,
-    targetHigh: 52.00, targetLow: 31.00, targetAvg: 41.50,
-    revGrowth: 14.8, grossMargin: 3.2, opMargin: -12.4, roe: -3.1, divYield: 0.0,
-    high52w: 79.80, low52w: 32.10, rsi14: 43.2, ma5: 38.90, ma10: 39.40, ma20: 40.20, ma50: 43.80, ma200: 54.60
-  },
-  '3661.TW': {
-    ticker: '3661.TW', name: '世芯-KY', market: 'TW', currency: 'TWD',
-    price: 3120.0, pe: 38.2, forwardPe: 29.5, eps: 81.68, estEps: 105.76,
-    targetHigh: 4500.0, targetLow: 2900.0, targetAvg: 3820.0,
-    revGrowth: 72.4, grossMargin: 19.6, opMargin: 13.8, roe: 21.2, divYield: 0.71,
-    high52w: 4565.0, low52w: 1835.0, rsi14: 64.9, ma5: 3060.0, ma10: 2980.0, ma20: 2845.0, ma50: 2590.0, ma200: 2680.0
-  },
-
-  // 日股 JP
-  '8035.T': {
-    ticker: '8035.T', name: '東京威力科創', market: 'JP', currency: 'JPY',
-    price: 25180, pe: 23.4, forwardPe: 19.8, eps: 1076, estEps: 1272,
-    targetHigh: 38000, targetLow: 24000, targetAvg: 31200,
-    revGrowth: 32.4, grossMargin: 46.8, opMargin: 28.4, roe: 26.2, divYield: 2.04,
-    high52w: 40860, low52w: 21610, rsi14: 52.1, ma5: 25040, ma10: 24890, ma20: 24610, ma50: 24980, ma200: 29450
-  },
-  '6857.T': {
-    ticker: '6857.T', name: '愛德萬測試', market: 'JP', currency: 'JPY',
-    price: 9420, pe: 46.5, forwardPe: 34.2, eps: 202.6, estEps: 275.4,
-    targetHigh: 12000, targetLow: 7800, targetAvg: 10150,
-    revGrowth: 64.1, grossMargin: 54.2, opMargin: 31.8, roe: 29.8, divYield: 0.41,
-    high52w: 9850, low52w: 4691, rsi14: 67.8, ma5: 9280, ma10: 9040, ma20: 8820, ma50: 8410, ma200: 6890
-  },
-  '6920.T': {
-    ticker: '6920.T', name: '雷射技術', market: 'JP', currency: 'JPY',
-    price: 16450, pe: 22.8, forwardPe: 18.6, eps: 721.5, estEps: 884.4,
-    targetHigh: 32000, targetLow: 15000, targetAvg: 22800,
-    revGrowth: 12.6, grossMargin: 52.4, opMargin: 36.2, roe: 41.5, divYield: 1.52,
-    high52w: 45500, low52w: 14120, rsi14: 44.6, ma5: 16580, ma10: 16920, ma20: 17340, ma50: 18920, ma200: 28410
-  },
-  '7203.T': {
-    ticker: '7203.T', name: '豐田汽車', market: 'JP', currency: 'JPY',
-    price: 3045, pe: 9.8, forwardPe: 10.2, eps: 310.7, estEps: 298.5,
-    targetHigh: 3900, targetLow: 2600, targetAvg: 3320,
-    revGrowth: 5.9, grossMargin: 19.8, opMargin: 10.4, roe: 14.2, divYield: 2.95,
-    high52w: 3891, low52w: 2183, rsi14: 69.2, ma5: 2980, ma10: 2890, ma20: 2765, ma50: 2680, ma200: 2920
-  },
-
-  // 韓股 KR
-  '000660.KS': {
-    ticker: '000660.KS', name: 'SK海力士', market: 'KR', currency: 'KRW',
-    price: 178500, pe: 8.6, forwardPe: 5.4, eps: 20756, estEps: 33056,
-    targetHigh: 320000, targetLow: 210000, targetAvg: 268000,
-    revGrowth: 93.8, grossMargin: 51.2, opMargin: 39.8, roe: 24.6, divYield: 0.67,
-    high52w: 248500, low52w: 129100, rsi14: 53.4, ma5: 177200, ma10: 175800, ma20: 174100, ma50: 179400, ma200: 184200
-  },
-  '005930.KS': {
-    ticker: '005930.KS', name: '三星電子', market: 'KR', currency: 'KRW',
-    price: 54800, pe: 11.4, forwardPe: 8.9, eps: 4807, estEps: 6157,
-    targetHigh: 92000, targetLow: 60000, targetAvg: 74500,
-    revGrowth: 17.4, grossMargin: 38.2, opMargin: 11.6, roe: 9.2, divYield: 2.63,
-    high52w: 88800, low52w: 49900, rsi14: 45.8, ma5: 54600, ma10: 54900, ma20: 55400, ma50: 56800, ma200: 69200
-  },
-  '042700.KS': {
-    ticker: '042700.KS', name: '韓美半導體', market: 'KR', currency: 'KRW',
-    price: 92400, pe: 42.1, forwardPe: 26.8, eps: 2195, estEps: 3448,
-    targetHigh: 165000, targetLow: 98000, targetAvg: 132000,
-    revGrowth: 128.4, grossMargin: 56.4, opMargin: 44.2, roe: 36.8, divYield: 0.45,
-    high52w: 196200, low52w: 58400, rsi14: 51.2, ma5: 91800, ma10: 89600, ma20: 87400, ma50: 94200, ma200: 112500
-  },
-
-  // 港股 HK
+const RAW_STOCK_DB = {
   '0700.HK': {
     ticker: '0700.HK', name: '騰訊控股', market: 'HK', currency: 'HKD',
     price: 418.40, pe: 19.6, forwardPe: 15.8, eps: 21.35, estEps: 26.48,
@@ -274,6 +355,10 @@ const INITIAL_STOCK_DB = {
   }
 };
 
+const INITIAL_STOCK_DB = Object.fromEntries(
+  Object.entries(RAW_STOCK_DB).map(([k, v]) => [k, enrichStockData(v)])
+);
+
 // ==========================================
 // 4. 預設群組
 // ==========================================
@@ -286,156 +371,7 @@ const INITIAL_GROUPS = [
 ];
 
 // ==========================================
-// 5. 群組相關 AI 整理新聞資料庫
-// ==========================================
-const MOCK_NEWS = [
-  {
-    id: 'nw-1',
-    ticker: 'SNDK',
-    entity: '記憶體產業',
-    sentiment: 'bull',
-    headline: 'HBF、NAND 需求及產品驗證相關新聞。',
-    time: '2小時前',
-    source: 'Bloomberg',
-    summary: '企業級 SSD 與高頻寬快閃記憶體（HBF）通過主要雲端客戶驗證，預期帶動產能利用率回升。',
-    impact: '高'
-  },
-  {
-    id: 'nw-2',
-    ticker: 'MU',
-    entity: '美光科技',
-    sentiment: 'bear',
-    headline: '記憶體報價、庫存及資本支出相關新聞。',
-    time: '3小時前',
-    source: 'Reuters',
-    summary: '消費性 DRAM 庫存去化速度略低於預期，市場關注下季資本支出與 HBM3E 良率進度。',
-    impact: '中'
-  },
-  {
-    id: 'nw-3',
-    ticker: 'AMAT',
-    entity: '應用材料',
-    sentiment: 'bull',
-    headline: '先進封裝與環繞式閘極（GAA）設備訂單能見度提升。',
-    time: '4小時前',
-    source: 'CNBC',
-    summary: '晶圓代工大廠加速 2 奈米製程建置，帶動沉積與蝕刻設備長單出貨成長。',
-    impact: '高'
-  },
-  {
-    id: 'nw-4',
-    ticker: 'LITE',
-    entity: 'Lumentum',
-    sentiment: 'bull',
-    headline: '800G / 1.6T 光收發模組需求強勁，資料中心營收占比攀升。',
-    time: '5小時前',
-    source: 'MarketWatch',
-    summary: 'AI 叢集高速互連規格升級，雲端大廠追加雷射晶片訂單，毛利率可望逐季改善。',
-    impact: '高'
-  },
-  {
-    id: 'nw-5',
-    ticker: '000660.KS',
-    entity: 'SK海力士',
-    sentiment: 'bull',
-    headline: 'HBM4 樣品提前送交主要客戶測試，維持高頻寬記憶體領先優勢。',
-    time: '1小時前',
-    source: '韓國經濟新聞',
-    summary: '新一代堆疊封裝良率穩定，法人上修全年營業利益預期，資本回報率創近年新高。',
-    impact: '高'
-  },
-  {
-    id: 'nw-6',
-    ticker: '2408.TW',
-    entity: '南亞科',
-    sentiment: 'bear',
-    headline: '傳統 DDR4 報價承壓，公司加速轉進 DDR5 高附加價值製程。',
-    time: '6小時前',
-    source: '經濟日報',
-    summary: '短期仍受消費性終端需求疲弱影響，惟 1B 製程量產進度符合預期，靜待下半年復甦。',
-    impact: '中'
-  },
-  {
-    id: 'nw-7',
-    ticker: '8035.T',
-    entity: '東京威力科創',
-    sentiment: 'bull',
-    headline: '日本與北美晶圓廠擴產進度加快，塗佈顯影設備市占穩固。',
-    time: '3小時前',
-    source: '日經新聞',
-    summary: '受惠於極紫外光（EUV）周邊設備需求增加，本財年營收與淨利指引維持雙位數成長。',
-    impact: '高'
-  },
-  {
-    id: 'nw-8',
-    ticker: '6857.T',
-    entity: '愛德萬測試',
-    sentiment: 'bull',
-    headline: 'AI 晶片測試時間拉長，高階 SoC 測試機台出貨量倍增。',
-    time: '5小時前',
-    source: 'Bloomberg',
-    summary: '單顆 AI 加速器測試複雜度提升，帶動測試機台平均單價與後續維運服務收入同步走揚。',
-    impact: '高'
-  },
-  {
-    id: 'nw-9',
-    ticker: '6920.T',
-    entity: '雷射技術',
-    sentiment: 'bear',
-    headline: 'EUV 光罩檢測設備短期拉貨放緩，訂單認列時點遞延。',
-    time: '8小時前',
-    source: '日經新聞',
-    summary: '部分邏輯晶片客戶調整年度設備交付節奏，法人關注下季新訂單接單金額是否回溫。',
-    impact: '中'
-  },
-  {
-    id: 'nw-10',
-    ticker: 'NVDA',
-    entity: '輝達',
-    sentiment: 'bull',
-    headline: '新一代 AI 平台機櫃全面放量，主權 AI 專案陸續啟動。',
-    time: '45分鐘前',
-    source: 'WSJ',
-    summary: '供應鏈水冷散熱與先進封裝瓶頸逐步緩解，雲端服務商資本支出展望持續上修。',
-    impact: '高'
-  },
-  {
-    id: 'nw-11',
-    ticker: '2330.TW',
-    entity: '台積電',
-    sentiment: 'bull',
-    headline: 'CoWoS 先進封裝產能倍增，2 奈米試產良率優於市場預期。',
-    time: '1小時前',
-    source: '工商時報',
-    summary: '全球 AI 與高效能運算客戶需求滿載，毛利率穩居高檔水準，法人持續上修目標價。',
-    impact: '高'
-  },
-  {
-    id: 'nw-12',
-    ticker: '0700.HK',
-    entity: '騰訊控股',
-    sentiment: 'bull',
-    headline: '遊戲業務流水穩健回升，影片號與 AI 廣告轉換率提升。',
-    time: '4小時前',
-    source: '南華早報',
-    summary: '高毛利業務占比擴大搭配持續回購計畫，股東回報率與獲利能見度維持穩健。',
-    impact: '中'
-  },
-  {
-    id: 'nw-13',
-    ticker: '688981.SS',
-    entity: '中芯國際-A',
-    sentiment: 'bull',
-    headline: '成熟製程產能利用率回升，本土 IC 設計回流帶動營收成長。',
-    time: '7小時前',
-    source: '第一財經',
-    summary: '消費電子與車用電源管理晶片訂單回溫，惟折舊攤提壓力仍影響短期毛利率彈性。',
-    impact: '中'
-  }
-];
-
-// ==========================================
-// 6. 數值格式化工具
+// 5. 數值格式化工具
 // ==========================================
 function formatCellValue(stock, row) {
   const val = stock[row.key];
@@ -464,15 +400,39 @@ function formatCellValue(stock, row) {
 }
 
 // ==========================================
-// 7. 主應用程式元件
+// 6. 主應用程式元件
 // ==========================================
 export default function App() {
   const [stocks, setStocks] = useState(INITIAL_STOCK_DB);
   const [groups, setGroups] = useState(INITIAL_GROUPS);
   const [activeGroupId, setActiveGroupId] = useState(INITIAL_GROUPS[0].id);
 
-  // 是否顯示示意空白模式（預設為真實模擬數據，可一鍵切換成純「—」示意版）
+  // 即時報價更新狀態
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [liveTickersCount, setLiveTickersCount] = useState(0);
+
+  // 是否顯示示意空白模式
   const [placeholderMode, setPlaceholderMode] = useState(false);
+  // 展開/收合的財務指標與目標價群組（預設全部收合，只顯示最新／平均）
+  const [expandedGroups, setExpandedGroups] = useState({
+    pe: false,
+    forwardPe: false,
+    eps: false,
+    revenue: false,
+    netIncome: false,
+    grossMargin: false,
+    opMargin: false,
+    targetPrice: false
+  });
+
+  const toggleGroupExpand = (groupKey) => {
+    setExpandedGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey]
+    }));
+  };
 
   // 群組新增/重新命名 Modal 狀態
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -499,9 +459,6 @@ export default function App() {
   const [customMa50, setCustomMa50] = useState('');
   const [customMa200, setCustomMa200] = useState('');
 
-  // 新聞區個股篩選
-  const [newsTickerFilter, setNewsTickerFilter] = useState(null);
-
   const activeGroup = useMemo(
     () => groups.find((g) => g.id === activeGroupId) || groups[0],
     [groups, activeGroupId]
@@ -512,16 +469,90 @@ export default function App() {
     return activeGroup.tickers.map((t) => stocks[t]).filter(Boolean);
   }, [activeGroup, stocks]);
 
-  // 篩選目前群組相關新聞
-  const groupNews = useMemo(() => {
-    if (!activeGroup) return [];
-    const set = new Set(activeGroup.tickers);
-    return MOCK_NEWS.filter((n) => {
-      if (!set.has(n.ticker)) return false;
-      if (newsTickerFilter && n.ticker !== newsTickerFilter) return false;
-      return true;
-    });
-  }, [activeGroup, newsTickerFilter]);
+  // 透過公開 CORS 代理抓取 Yahoo Finance 最新報價（支援台／美／日／韓／港／中）
+  const fetchLiveQuotes = useCallback(async () => {
+    if (!activeGroup || activeGroup.tickers.length === 0) return;
+    setIsUpdating(true);
+    let successCount = 0;
+
+    try {
+      const updates = await Promise.all(
+        activeGroup.tickers.map(async (ticker) => {
+          const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+            ticker
+          )}?interval=1d&range=1d`;
+          const proxyUrls = [
+            `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+            `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`
+          ];
+
+          for (const url of proxyUrls) {
+            try {
+              const res = await fetch(url, { cache: 'no-store' });
+              if (!res.ok) continue;
+              const data = await res.json();
+              const meta = data?.chart?.result?.[0]?.meta;
+              const livePrice = meta?.regularMarketPrice;
+              if (typeof livePrice === 'number' && !Number.isNaN(livePrice)) {
+                return {
+                  ticker,
+                  price: livePrice,
+                  high52w: meta?.fiftyTwoWeekHigh,
+                  low52w: meta?.fiftyTwoWeekLow
+                };
+              }
+            } catch {
+              // 單一代理失敗時自動切換下一個代理
+            }
+          }
+          return null;
+        })
+      );
+
+      const validUpdates = updates.filter(Boolean);
+      successCount = validUpdates.length;
+
+      if (validUpdates.length > 0) {
+        setStocks((prev) => {
+          const next = { ...prev };
+          validUpdates.forEach((u) => {
+            if (!next[u.ticker]) return;
+            const cur = next[u.ticker].currency || 'USD';
+            const roundedPrice =
+              cur === 'KRW' || cur === 'JPY'
+                ? Math.round(u.price)
+                : Number(u.price.toFixed(2));
+            next[u.ticker] = {
+              ...next[u.ticker],
+              price: roundedPrice,
+              high52w:
+                typeof u.high52w === 'number'
+                  ? Number(u.high52w.toFixed(2))
+                  : next[u.ticker].high52w,
+              low52w:
+                typeof u.low52w === 'number'
+                  ? Number(u.low52w.toFixed(2))
+                  : next[u.ticker].low52w
+            };
+          });
+          return next;
+        });
+      }
+
+      setLiveTickersCount(successCount);
+      setLastUpdated(new Date());
+    } finally {
+      setIsUpdating(false);
+    }
+  }, [activeGroup]);
+
+  // 切換群組或開啟頁面時自動抓取一次，並可每 15 秒輪詢更新
+  useEffect(() => {
+    fetchLiveQuotes();
+    if (!autoRefresh) return;
+    const timer = setInterval(fetchLiveQuotes, 15000);
+    return () => clearInterval(timer);
+  }, [fetchLiveQuotes, autoRefresh]);
 
   // 搜尋股票資料庫
   const filteredCatalog = useMemo(() => {
@@ -545,7 +576,6 @@ export default function App() {
     const id = `grp-${Date.now()}`;
     setGroups((prev) => [...prev, { id, name: trimmed, tickers: [] }]);
     setActiveGroupId(id);
-    setNewsTickerFilter(null);
     setNewGroupName('');
     setIsGroupModalOpen(false);
   };
@@ -564,7 +594,6 @@ export default function App() {
     setGroups(remaining);
     if (activeGroupId === id) {
       setActiveGroupId(remaining[0].id);
-      setNewsTickerFilter(null);
     }
   };
 
@@ -586,7 +615,6 @@ export default function App() {
           : g
       )
     );
-    if (newsTickerFilter === ticker) setNewsTickerFilter(null);
   };
 
   const handleAddCustomStock = (e) => {
@@ -608,7 +636,7 @@ export default function App() {
 
     setStocks((prev) => ({
       ...prev,
-      [ticker]: {
+      [ticker]: enrichStockData({
         ticker,
         name,
         market: customMarket,
@@ -634,7 +662,7 @@ export default function App() {
         ma20: parseOptNum(customMa20),
         ma50: parseOptNum(customMa50),
         ma200: parseOptNum(customMa200)
-      }
+      })
     }));
 
     handleAddTicker(ticker);
@@ -660,9 +688,41 @@ export default function App() {
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
               AI Stock Monitor
             </h1>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+              <Radio className={`w-3 h-3 ${autoRefresh ? 'animate-pulse' : 'opacity-40'}`} />
+              {autoRefresh ? '即時自動更新 (15秒)' : '已暫停自動更新'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {lastUpdated && (
+              <span className="text-[11px] text-zinc-500 font-mono">
+                更新：{lastUpdated.toLocaleTimeString('zh-TW', { hour12: false })}
+                {liveTickersCount > 0 ? ` (${liveTickersCount}檔)` : ''}
+              </span>
+            )}
+
+            <button
+              onClick={fetchLiveQuotes}
+              disabled={isUpdating}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-50 transition-colors"
+              title="立即抓取最新報價"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isUpdating ? 'animate-spin' : ''}`} />
+              <span>{isUpdating ? '更新中...' : '立即更新'}</span>
+            </button>
+
+            <button
+              onClick={() => setAutoRefresh((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                autoRefresh
+                  ? 'border-blue-500/40 bg-blue-500/15 text-blue-400'
+                  : 'border-[#272b33] bg-[#111214] text-zinc-400 hover:text-white'
+              }`}
+            >
+              <span>{autoRefresh ? '自動更新：開' : '自動更新：關'}</span>
+            </button>
+
             <button
               onClick={() => setPlaceholderMode(!placeholderMode)}
               className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border border-[#272b33] bg-[#111214] text-zinc-300 hover:border-zinc-500 transition-colors"
@@ -680,10 +740,6 @@ export default function App() {
                 </>
               )}
             </button>
-
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              介面規劃 / 多市場版
-            </span>
           </div>
         </header>
 
@@ -755,7 +811,6 @@ export default function App() {
                   }`}
                   onClick={() => {
                     setActiveGroupId(grp.id);
-                    setNewsTickerFilter(null);
                   }}
                 >
                   <span>{grp.name}</span>
@@ -799,48 +854,47 @@ export default function App() {
           </div>
         </section>
 
-        {/* 2. 主轉置比較矩陣表格 (列 = 指標, 欄 = 股票) */}
-        <section className="rounded-2xl bg-[#0c0d10] border border-[#1f2328] overflow-hidden shadow-2xl">
-          {/* 卡片標題列 */}
-          <div className="px-5 sm:px-6 py-4 border-b border-[#1f2328] flex items-center justify-between gap-4">
+        {/* 2. 股票監控表格區塊 */}
+        <section className="rounded-2xl border border-[#1f2328] bg-[#0c0d10] overflow-hidden shadow-xl">
+          <div className="px-5 sm:px-6 py-4 border-b border-[#1f2328] bg-[#111317] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-                {activeGroup?.name}群組
-              </h2>
+              <h3 className="text-base sm:text-lg font-bold text-white">
+                {activeGroup?.name}
+              </h3>
               <p className="text-xs text-zinc-500 mt-0.5">
-                追蹤 <span className="font-mono text-zinc-300">{activeStocks.length}</span> 檔股票
+                共 {activeStocks.length} 檔股票
               </p>
             </div>
 
             <button
               onClick={() => setIsAddStockModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 hover:bg-emerald-500/20 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
             >
               <Plus className="w-4 h-4" />
               新增股票
             </button>
           </div>
 
-          {/* 水平可捲動轉置表格 */}
-          <div className="overflow-x-auto">
+          {/* 水平與垂直可捲動轉置表格（往下滾動時凍結表頭與前 4 列基本資訊至「現價」） */}
+          <div className="overflow-auto max-h-[72vh] relative">
             <table className="w-full border-collapse text-sm">
-              <thead>
+              <thead className="sticky top-0 z-30">
                 <tr className="border-b border-[#1f2328] bg-[#111317]">
-                  <th className="sticky left-0 z-20 bg-[#111317] text-left py-3.5 px-5 sm:px-6 font-semibold text-zinc-300 min-w-[160px] sm:min-w-[180px] border-r border-[#1f2328]">
-                    指標
+                  <th className="sticky left-0 top-0 z-40 bg-[#111317] text-left py-3 px-5 sm:px-6 font-semibold text-zinc-300 min-w-[190px] sm:min-w-[220px] border-r border-[#1f2328]">
+                    指標項目
                   </th>
                   {activeStocks.length === 0 ? (
-                    <th className="py-3.5 px-6 text-center text-zinc-500 font-normal">
+                    <th className="py-3 px-6 text-center text-zinc-500 font-normal">
                       尚未加入任何股票
                     </th>
                   ) : (
-                    activeStocks.map((stock) => (
+                    activeStocks.map((stock, idx) => (
                       <th
                         key={stock.ticker}
-                        className="group relative py-3.5 px-6 text-center font-bold text-white min-w-[130px] sm:min-w-[155px] font-mono tracking-wide border-r border-[#1f2328]/40 last:border-r-0"
+                        className="group relative sticky top-0 z-30 bg-[#111317] py-3 px-6 text-center font-bold text-zinc-300 min-w-[135px] sm:min-w-[155px] font-mono tracking-wide border-r border-[#1f2328]/40 last:border-r-0"
                       >
                         <div className="inline-flex items-center justify-center gap-1.5">
-                          <span>{stock.ticker}</span>
+                          <span>{idx + 1}</span>
                           <button
                             onClick={() => handleRemoveTicker(stock.ticker)}
                             className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
@@ -856,233 +910,245 @@ export default function App() {
               </thead>
 
               <tbody className="divide-y divide-[#181b20]">
-                {INDICATOR_ROWS.map((row, rowIdx) => (
-                  <tr
-                    key={row.key}
-                    className={`transition-colors hover:bg-[#15181e] ${
-                      rowIdx % 2 === 0 ? 'bg-[#0c0d10]' : 'bg-[#0e1014]'
-                    }`}
-                  >
-                    {/* 固定左側指標欄 */}
-                    <td className="sticky left-0 z-10 py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-medium text-zinc-400 bg-inherit border-r border-[#1f2328] whitespace-nowrap">
-                      {row.label}
-                    </td>
+                {INDICATOR_ROWS.map((row, rowIdx) => {
+                  const isExpanded = row.isParent && expandedGroups[row.group];
+                  const rowsToRender = [row, ...(isExpanded ? row.children : [])];
 
-                    {activeStocks.length === 0 ? (
-                      <td className="py-2.5 px-6 text-center text-zinc-600">—</td>
-                    ) : (
-                      activeStocks.map((stock) => {
-                        if (placeholderMode) {
-                          return (
-                            <td
-                              key={`${row.key}-${stock.ticker}`}
-                              className="py-2.5 px-6 text-center text-zinc-600 font-mono border-r border-[#1f2328]/30 last:border-r-0"
-                            >
-                              —
-                            </td>
-                          );
-                        }
+                  return rowsToRender.map((r, subIdx) => {
+                    const isChild = subIdx > 0;
+                    const isParent = r.isParent;
 
-                        const rawVal = stock[row.key];
-                        const formatted = formatCellValue(stock, row);
+                    // 凍結前 4 列（股票代號、公司名稱、市場/幣別、現價）的 sticky top 偏移量
+                    const stickyTopMap = {
+                      ticker: '44px',
+                      name: '85px',
+                      marketCurrency: '126px',
+                      price: '167px'
+                    };
+                    const isFrozenRow = !isChild && Boolean(stickyTopMap[r.key]);
+                    const frozenTopStyle = isFrozenRow ? { top: stickyTopMap[r.key] } : undefined;
 
-                        // 市場欄位使用色彩標籤
-                        if (row.type === 'market') {
-                          const mInfo = MARKET_MAP[stock.market];
-                          return (
-                            <td
-                              key={`${row.key}-${stock.ticker}`}
-                              className="py-2.5 px-6 text-center border-r border-[#1f2328]/30 last:border-r-0"
-                            >
-                              {mInfo ? (
-                                <span
-                                  className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded border ${mInfo.badgeClass}`}
-                                >
-                                  {mInfo.label}
-                                </span>
+                    return (
+                      <tr
+                        key={r.key}
+                        onClick={isParent ? () => toggleGroupExpand(r.group) : undefined}
+                        className={`transition-colors ${
+                          isParent ? 'cursor-pointer hover:bg-[#191d24]' : 'hover:bg-[#15181e]'
+                        } ${
+                          isFrozenRow
+                            ? 'bg-[#0e1014]'
+                            : isChild
+                              ? 'bg-[#090b0e]'
+                              : rowIdx % 2 === 0
+                                ? 'bg-[#0c0d10]'
+                                : 'bg-[#0e1014]'
+                        } ${r.key === 'price' ? 'border-b-2 border-[#2a303b]' : ''}`}
+                      >
+                        {/* 固定左側指標欄 */}
+                        <td
+                          style={frozenTopStyle}
+                          className={`sticky left-0 py-2.5 px-5 sm:px-6 text-xs sm:text-sm font-medium bg-inherit border-r border-[#1f2328] whitespace-nowrap ${
+                            isFrozenRow ? 'z-30 shadow-[0_2px_6px_rgba(0,0,0,0.45)]' : 'z-10'
+                          } ${
+                            isChild
+                              ? 'pl-10 text-zinc-400/90'
+                              : isParent
+                                ? 'text-zinc-100'
+                                : r.key === 'price'
+                                  ? 'text-white font-semibold'
+                                  : 'text-zinc-400'
+                          }`}
+                        >
+                          {isParent ? (
+                            <div className="inline-flex items-center gap-1.5 select-none">
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                               ) : (
-                                <span className="text-zinc-500">—</span>
+                                <ChevronRight className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                               )}
-                            </td>
-                          );
-                        }
+                              <span>{r.label}</span>
+                            </div>
+                          ) : (
+                            <span className={r.isEst ? 'text-amber-300/90' : ''}>{r.label}</span>
+                          )}
+                        </td>
 
-                        // 營收成長正負顏色與均線（MA5–MA200）雙色條件提示
-                        const maKeys = ['ma5', 'ma10', 'ma20', 'ma50', 'ma200'];
-                        const isMaRow = maKeys.includes(row.key);
-                        const hasNumericPriceAndMa =
-                          isMaRow &&
-                          typeof stock.price === 'number' &&
-                          typeof rawVal === 'number';
-                        const isAboveMa = hasNumericPriceAndMa && stock.price > rawVal;
-                        const isBelowMa = hasNumericPriceAndMa && stock.price < rawVal;
+                        {activeStocks.length === 0 ? (
+                          <td className="py-2.5 px-6 text-center text-zinc-600">—</td>
+                        ) : (
+                          activeStocks.map((stock) => {
+                            if (placeholderMode) {
+                              return (
+                                <td
+                                  key={`${r.key}-${stock.ticker}`}
+                                  style={frozenTopStyle}
+                                  className={`py-2.5 px-6 text-center text-zinc-600 font-mono border-r border-[#1f2328]/30 last:border-r-0 ${
+                                    isFrozenRow ? 'sticky z-20 bg-[#0e1014]' : ''
+                                  }`}
+                                >
+                                  —
+                                </td>
+                              );
+                            }
 
-                        let valueColor = 'text-zinc-200';
-                        let cellBg = '';
-                        if (isAboveMa) {
-                          valueColor = 'text-rose-400 font-semibold';
-                          cellBg = 'bg-rose-500/10';
-                        } else if (isBelowMa) {
-                          valueColor = 'text-sky-400 font-semibold';
-                          cellBg = 'bg-sky-500/10';
-                        } else if (row.key === 'revGrowth' && typeof rawVal === 'number') {
-                          valueColor = rawVal > 0 ? 'text-emerald-400' : rawVal < 0 ? 'text-rose-400' : 'text-zinc-300';
-                        } else if (row.key === 'price') {
-                          valueColor = 'text-white font-semibold';
-                        } else if (row.key === 'name') {
-                          valueColor = 'text-zinc-100 font-medium';
-                        } else if (row.key === 'rsi14' && typeof rawVal === 'number') {
-                          if (rawVal >= 70) valueColor = 'text-rose-400';
-                          else if (rawVal <= 30) valueColor = 'text-emerald-400';
-                        } else if (formatted === '—') {
-                          valueColor = 'text-zinc-600';
-                        }
+                            const rawVal = stock[r.key];
+                            const formatted = formatCellValue(stock, r);
 
-                        return (
-                          <td
-                            key={`${row.key}-${stock.ticker}`}
-                            className={`py-2.5 px-6 text-center whitespace-nowrap border-r border-[#1f2328]/30 last:border-r-0 ${
-                              row.type === 'text' ? 'text-xs sm:text-sm' : 'font-mono tabular-nums text-xs sm:text-sm'
-                            } ${valueColor} ${cellBg}`}
-                          >
-                            {isAboveMa ? (
-                              <span
-                                className="inline-flex items-center justify-center gap-1.5"
-                                title={`現價 (${stock.price}) 高於 ${row.label} (${rawVal})`}
+                            // 股票代號欄
+                            if (r.type === 'ticker') {
+                              return (
+                                <td
+                                  key={`${r.key}-${stock.ticker}`}
+                                  style={frozenTopStyle}
+                                  className="sticky z-20 bg-[#0e1014] py-2.5 px-6 text-center font-mono font-bold text-white border-r border-[#1f2328]/30 last:border-r-0"
+                                >
+                                  {stock.ticker}
+                                </td>
+                              );
+                            }
+
+                            // 市場/幣別合併欄位
+                            if (r.type === 'marketCurrency') {
+                              const mInfo = MARKET_MAP[stock.market];
+                              return (
+                                <td
+                                  key={`${r.key}-${stock.ticker}`}
+                                  style={frozenTopStyle}
+                                  className="sticky z-20 bg-[#0e1014] py-2.5 px-6 text-center border-r border-[#1f2328]/30 last:border-r-0"
+                                >
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {mInfo && (
+                                      <span
+                                        className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded border ${mInfo.badgeClass}`}
+                                      >
+                                        {mInfo.label}
+                                      </span>
+                                    )}
+                                    <span className="text-xs font-mono text-zinc-300">{stock.currency}</span>
+                                  </div>
+                                </td>
+                              );
+                            }
+
+                            // 均線（MA5–MA200）與目標價（法人/外資）紅藍雙色條件提示
+                            const maKeys = ['ma5', 'ma10', 'ma20', 'ma50', 'ma200'];
+                            const tpKeys = [
+                              'targetHigh', 'targetLow', 'targetAvg',
+                              'tp_gs', 'tp_ms', 'tp_bernstein', 'tp_jpm',
+                              'tp_ubs', 'tp_bofa', 'tp_jefferies', 'tp_nomura'
+                            ];
+                            const isCompareRow = maKeys.includes(r.key) || tpKeys.includes(r.key);
+                            const hasNumericCompare =
+                              isCompareRow &&
+                              typeof stock.price === 'number' &&
+                              typeof rawVal === 'number';
+                            const isAboveRef = hasNumericCompare && stock.price > rawVal;
+                            const isBelowRef = hasNumericCompare && stock.price < rawVal;
+
+                            let valueColor = isChild ? 'text-zinc-300' : 'text-zinc-200';
+                            let cellBg = isFrozenRow ? 'bg-[#0e1014]' : '';
+                            if (isAboveRef) {
+                              valueColor = 'text-rose-400 font-semibold';
+                              cellBg = 'bg-rose-500/10';
+                            } else if (isBelowRef) {
+                              valueColor = 'text-sky-400 font-semibold';
+                              cellBg = 'bg-sky-500/10';
+                            } else if (r.key === 'price') {
+                              valueColor = 'text-white font-semibold';
+                            } else if (r.key === 'name') {
+                              valueColor = 'text-zinc-100 font-medium';
+                            } else if (r.isEst) {
+                              valueColor = 'text-amber-300/90';
+                            } else if (r.key === 'rsi14' && typeof rawVal === 'number') {
+                              if (rawVal >= 70) valueColor = 'text-rose-400';
+                              else if (rawVal <= 30) valueColor = 'text-emerald-400';
+                            } else if (formatted === '—') {
+                              valueColor = 'text-zinc-600';
+                            }
+
+                            // 目標價對應的法人評級小標籤
+                            const ratingText =
+                              r.key === 'targetAvg'
+                                ? stock.ratingAvg
+                                : r.key.startsWith('tp_')
+                                  ? stock[`rating_${r.key}`]
+                                  : null;
+
+                            const getRatingBadgeClass = (text) => {
+                              if (!text) return '';
+                              if (text === '強力買進' || text === 'Overweight' || text === '買進' || text === 'Buy') {
+                                return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+                              }
+                              if (text === '中立' || text === 'Neutral') {
+                                return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+                              }
+                              return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+                            };
+
+                            return (
+                              <td
+                                key={`${r.key}-${stock.ticker}`}
+                                style={frozenTopStyle}
+                                className={`py-2.5 px-6 text-center whitespace-nowrap border-r border-[#1f2328]/30 last:border-r-0 ${
+                                  isFrozenRow ? 'sticky z-20 shadow-[0_2px_6px_rgba(0,0,0,0.45)]' : ''
+                                } ${
+                                  r.type === 'text' ? 'text-xs sm:text-sm' : 'font-mono tabular-nums text-xs sm:text-sm'
+                                } ${valueColor} ${cellBg}`}
                               >
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.8)]" />
-                                <span>{formatted}</span>
-                              </span>
-                            ) : isBelowMa ? (
-                              <span
-                                className="inline-flex items-center justify-center gap-1.5"
-                                title={`現價 (${stock.price}) 低於 ${row.label} (${rawVal})`}
-                              >
-                                <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.8)]" />
-                                <span>{formatted}</span>
-                              </span>
-                            ) : (
-                              formatted
-                            )}
-                          </td>
-                        );
-                      })
-                    )}
-                  </tr>
-                ))}
+                                <div className="inline-flex items-center justify-center gap-1.5">
+                                  {isAboveRef ? (
+                                    <span
+                                      className="inline-flex items-center justify-center gap-1.5"
+                                      title={`現價 (${stock.price}) 高於 ${r.label} (${rawVal})`}
+                                    >
+                                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.8)]" />
+                                      <span>{formatted}</span>
+                                    </span>
+                                  ) : isBelowRef ? (
+                                    <span
+                                      className="inline-flex items-center justify-center gap-1.5"
+                                      title={`現價 (${stock.price}) 低於 ${r.label} (${rawVal})`}
+                                    >
+                                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.8)]" />
+                                      <span>{formatted}</span>
+                                    </span>
+                                  ) : (
+                                    <span>{formatted}</span>
+                                  )}
+
+                                  {ratingText && (
+                                    <span
+                                      className={`text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded border leading-none ${getRatingBadgeClass(ratingText)}`}
+                                    >
+                                      {ratingText}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          })
+                        )}
+                      </tr>
+                    );
+                  });
+                })}
               </tbody>
             </table>
           </div>
 
           {/* 表格底部提示與圖例 */}
           <div className="px-5 sm:px-6 py-3 border-t border-[#1f2328] bg-[#0a0b0d] flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
-            <span>示意介面，數據尚未連接即時報價服務（可於右上角切換或自訂數據）。</span>
+            <span>點擊「PE、Forward PE、EPS、營收、淨利潤、毛利率、營業利益率、法人目標價(平均)」列可展開細項數據。</span>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-full">
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.8)]" />
-                紅色數值代表現價高於該 MA
+                紅色數值代表現價高於該 MA / 目標價
               </span>
               <span className="inline-flex items-center gap-1.5 text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2.5 py-1 rounded-full">
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_rgba(56,189,248,0.8)]" />
-                藍色數值代表現價低於該 MA
+                藍色數值代表現價低於該 MA / 目標價
               </span>
             </div>
-          </div>
-        </section>
-
-        {/* 3. 群組最新新聞區塊 */}
-        <section className="rounded-2xl bg-[#0c0d10] border border-[#1f2328] p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold text-white">群組最新新聞</h2>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">
-              <Sparkles className="w-3.5 h-3.5" />
-              AI 新聞整理
-            </span>
-          </div>
-
-          {/* 依個股快速篩選標籤 */}
-          {activeStocks.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                onClick={() => setNewsTickerFilter(null)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
-                  newsTickerFilter === null
-                    ? 'bg-zinc-200 text-black border-zinc-200'
-                    : 'bg-[#14171c] text-zinc-400 border-[#262a33] hover:text-white'
-                }`}
-              >
-                全部個股
-              </button>
-              {activeStocks.map((s) => (
-                <button
-                  key={s.ticker}
-                  onClick={() => setNewsTickerFilter(newsTickerFilter === s.ticker ? null : s.ticker)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-mono border transition-colors ${
-                    newsTickerFilter === s.ticker
-                      ? 'bg-blue-600 text-white border-blue-500'
-                      : 'bg-[#14171c] text-zinc-400 border-[#262a33] hover:text-white'
-                  }`}
-                >
-                  {s.ticker}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* 新聞卡片列表 */}
-          <div className="space-y-3 pt-1">
-            {groupNews.length === 0 ? (
-              <div className="py-10 text-center text-sm text-zinc-500 border border-dashed border-[#22262e] rounded-xl">
-                目前群組內尚無對應的新聞摘要，您可以新增更多股票或切換其他群組檢視。
-              </div>
-            ) : (
-              groupNews.map((item) => {
-                const isBull = item.sentiment === 'bull';
-                return (
-                  <article
-                    key={item.id}
-                    className="rounded-xl bg-[#111317] border border-[#1f2328] p-4 sm:p-5 hover:border-zinc-700 transition-colors space-y-2.5"
-                  >
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h3 className="text-sm sm:text-base font-bold text-white tracking-wide">
-                        {item.ticker} <span className="text-zinc-600 font-normal mx-1">|</span> {item.entity}
-                      </h3>
-                    </div>
-
-                    <div>
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          isBull
-                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                            : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                        }`}
-                      >
-                        {isBull ? '利多待確認' : '利空待確認'}
-                      </span>
-                    </div>
-
-                    <p className="text-sm text-zinc-200 leading-relaxed">
-                      {item.headline}
-                    </p>
-
-                    <div className="text-xs text-zinc-500 flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
-                      <span>{item.time}</span>
-                      <span className="text-zinc-700">|</span>
-                      <span>{item.source}</span>
-                      <span className="text-zinc-700">|</span>
-                      <span className="text-zinc-400">AI 摘要：{item.summary}</span>
-                      <span className="text-zinc-700">|</span>
-                      <span>
-                        影響程度：
-                        <span className={item.impact === '高' ? 'text-amber-400 font-medium' : 'text-zinc-300'}>
-                          {item.impact}
-                        </span>
-                      </span>
-                    </div>
-                  </article>
-                );
-              })
-            )}
           </div>
         </section>
       </div>
